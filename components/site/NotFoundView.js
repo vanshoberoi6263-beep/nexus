@@ -1,9 +1,19 @@
 "use client";
+import { useEffect } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import Icon from "../Icon";
 
 export default function NotFoundView({ standalone }) {
+  // Report broken links to Admin → SEO → Redirects (404 monitor)
+  useEffect(() => {
+    fetch("/api/track/404", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({ path: window.location.pathname, referrer: document.referrer }),
+    }).catch(() => {});
+  }, []);
   return (
     <section className={`nf ${standalone ? "standalone" : ""}`}>
       <div className="nf-orb a" />

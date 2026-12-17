@@ -4,23 +4,17 @@ import ContactCards from "@/components/site/ContactCards";
 import { Faq } from "@/components/site/TechFaq";
 import JsonLd from "@/components/JsonLd";
 import { getContent, getServices } from "@/lib/data";
-import { buildMetadata, breadcrumbLd, faqLd } from "@/lib/seo";
+import { breadcrumbLd, faqLd } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
 
 export const revalidate = 60;
 
 export async function generateMetadata() {
-  const content = await getContent();
-  const sp = content.seo_pages || {};
-  return buildMetadata(content, {
-    title: sp.contact_title || "Contact Us",
-    description: sp.contact_description,
-    image: sp.contact_og_image || undefined,
-    path: "/contact",
-  });
+  return (await seoFor("/contact")).metadata;
 }
 
 export default async function ContactPage({ searchParams }) {
-  const [content, services, sp] = await Promise.all([getContent(), getServices(), searchParams]);
+  const [content, services, sp, seo] = await Promise.all([getContent(), getServices(), searchParams, seoFor("/contact")]);
   const c = content.contact;
   const words = String(c.title || "Let's talk").split(" ");
   const last = words.pop();
@@ -29,7 +23,7 @@ export default async function ContactPage({ searchParams }) {
 
   return (
     <>
-      <JsonLd data={[breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]), faqLd(content.faq?.items)]} />
+      <JsonLd data={seo.schema([breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Contact", path: "/contact" }]), faqLd(content.faq?.items)])} />
       <PageHero
         crumbs={[{ name: "Contact", path: "/contact" }]}
         eyebrow="Say hello"

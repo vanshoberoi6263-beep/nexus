@@ -7,26 +7,20 @@ import { Tech } from "@/components/site/TechFaq";
 import { CTA } from "@/components/site/Closing";
 import JsonLd from "@/components/JsonLd";
 import { getContent } from "@/lib/data";
-import { buildMetadata, breadcrumbLd } from "@/lib/seo";
+import { breadcrumbLd } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
 
 export const revalidate = 60;
 
 export async function generateMetadata() {
-  const content = await getContent();
-  const sp = content.seo_pages || {};
-  return buildMetadata(content, {
-    title: sp.about_title || "About Us",
-    description: sp.about_description,
-    image: sp.about_og_image || undefined,
-    path: "/about",
-  });
+  return (await seoFor("/about")).metadata;
 }
 
 export default async function AboutPage() {
-  const content = await getContent();
+  const [content, seo] = await Promise.all([getContent(), seoFor("/about")]);
   return (
     <>
-      <JsonLd data={breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "About", path: "/about" }])} />
+      <JsonLd data={seo.schema([breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "About", path: "/about" }])])} />
       <PageHero
         crumbs={[{ name: "About", path: "/about" }]}
         eyebrow={content.site.tagline}

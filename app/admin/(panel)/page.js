@@ -84,11 +84,11 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="a-card">
-            <div className="a-card-h"><h2>Latest messages</h2><Link href="/admin/messages" className="a-btn a-btn-sm">Inbox</Link></div>
+            <div className="a-card-h"><h2>Latest messages</h2><Link href="/admin/leads" className="a-btn a-btn-sm">Inbox</Link></div>
             {o?.latestMessages?.length ? (
               <div className="a-grid" style={{ gap: 10 }}>
                 {o.latestMessages.map((m) => (
-                  <Link key={m.id} href="/admin/messages" style={{ display: "grid", gap: 2 }}>
+                  <Link key={m.id} href="/admin/leads" style={{ display: "grid", gap: 2 }}>
                     <b style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                       <span>{m.name}</span>{!m.is_read ? <span className="a-pill new">New</span> : null}
                     </b>

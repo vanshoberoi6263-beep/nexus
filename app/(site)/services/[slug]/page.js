@@ -8,7 +8,10 @@ import JsonLd from "@/components/JsonLd";
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import { getContent, getServices, getService } from "@/lib/data";
-import { buildMetadata, itemMeta, breadcrumbLd, serviceLd, faqLd, customLd } from "@/lib/seo";
+import { breadcrumbLd, serviceLd, faqLd, customLd } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
+import { servicePage } from "@/lib/seo-engine";
+import { applyAlts } from "@/lib/sanitize";
 
 export const revalidate = 60;
 
@@ -19,16 +22,18 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const [content, s] = await Promise.all([getContent(), getService(slug)]);
+  const s = await getService(slug);
   if (!s) return { title: "Service not found", robots: { index: false } };
-  const m = itemMeta(s, { title: s.title, description: s.description, image: s.cover_url });
-  return buildMetadata(content, { ...m, path: `/services/${s.slug}` });
+  return (await seoFor(`/services/${s.slug}`, servicePage(s))).metadata;
 }
 
 export default async function ServicePage({ params }) {
   const { slug } = await params;
   const [content, services, s] = await Promise.all([getContent(), getServices(), getService(slug)]);
   if (!s) notFound();
+  const seo = await seoFor(`/services/${s.slug}`, servicePage(s));
+  const alts = seo.eff.image_alts;
+  const shown = { ...s, content_html: applyAlts(s.content_html, alts), cover_alt: alts[s.cover_url] || s.title };
   const others = services.filter((o) => o.slug !== s.slug).slice(0, 5);
   const words = s.title.split(" ");
   const last = words.length > 1 ? words.pop() : "";
@@ -36,12 +41,12 @@ export default async function ServicePage({ params }) {
   return (
     <>
       <JsonLd
-        data={[
+        data={seo.schema([
           breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Services", path: "/services" }, { name: s.title, path: `/services/${s.slug}` }]),
           serviceLd(content, s),
           faqLd(s.faq),
           customLd(s.seo?.schema_json),
-        ]}
+        ])}
       />
       <PageHero
         crumbs={[{ name: "Services", path: "/services" }, { name: s.title, path: `/services/${s.slug}` }]}
@@ -58,7 +63,7 @@ export default async function ServicePage({ params }) {
           <Link href="/services" className="btn btn-ghost">All services</Link>
         </div>
       </PageHero>
-      <ServiceDetail service={s} others={others} contact={content.contact} />
+      <ServiceDetail service={shown} others={others} contact={content.contact} />
       <Process process={content.process} />
       {s.faq?.length ? <Faq faq={{ title: `${s.title} FAQs`, items: s.faq }} /> : null}
       <CTA cta={content.cta} />

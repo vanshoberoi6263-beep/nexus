@@ -14,13 +14,23 @@ export async function GET(request) {
   return NextResponse.json({ items: data });
 }
 
-// PATCH /api/admin/messages  body: { id, is_read }
+const STATUSES = ["new", "contacted", "qualified", "proposal", "won", "lost"];
+
+// PATCH /api/admin/messages  body: { id, is_read?, status?, notes? }
 export async function PATCH(request) {
   const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
-  const { id, is_read } = await request.json().catch(() => ({}));
-  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
-  const { error } = await auth.supabase.from("messages").update({ is_read: Boolean(is_read) }).eq("id", id);
+  const b = await request.json().catch(() => ({}));
+  if (!b.id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  const row = {};
+  if ("is_read" in b) row.is_read = Boolean(b.is_read);
+  if ("status" in b) {
+    if (!STATUSES.includes(b.status)) return NextResponse.json({ error: "Unknown status" }, { status: 400 });
+    row.status = b.status;
+    row.is_read = true;
+  }
+  if ("notes" in b) row.notes = String(b.notes || "").slice(0, 5000);
+  const { error } = await auth.supabase.from("messages").update(row).eq("id", b.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

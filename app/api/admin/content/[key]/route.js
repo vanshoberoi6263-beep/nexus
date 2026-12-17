@@ -40,7 +40,10 @@ export async function PUT(request, { params }) {
         ? v.map((item) => Object.fromEntries(f.fields.map((sf) => [sf.name, String(item?.[sf.name] ?? "")])))
         : [];
     } else if (f.type === "toggle") clean[f.name] = v === true || v === "true" ? "true" : "false";
-    else clean[f.name] = String(v ?? "").slice(0, 5000);
+    else clean[f.name] = String(v ?? "").trim().slice(0, 5000);
+    if (f.pattern && clean[f.name] && !new RegExp(f.pattern).test(clean[f.name])) {
+      return NextResponse.json({ error: `“${f.label}” doesn't look right — please check the ID.` }, { status: 400 });
+    }
   }
 
   // Merge with what's stored, so two admin views of one key don't overwrite each other

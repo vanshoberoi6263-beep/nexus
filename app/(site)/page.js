@@ -11,26 +11,20 @@ import { CTA } from "@/components/site/Closing";
 import BlogTeaser from "@/components/blog/BlogTeaser";
 import JsonLd from "@/components/JsonLd";
 import { getContent, getServices, getProjects, getPosts } from "@/lib/data";
-import { buildMetadata, faqLd } from "@/lib/seo";
+import { faqLd } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
 
 export const revalidate = 60;
 
 export async function generateMetadata() {
-  const content = await getContent();
-  const sp = content.seo_pages || {};
-  return buildMetadata(content, {
-    absoluteTitle: sp.home_title || content.seo?.default_title,
-    description: sp.home_description || undefined,
-    image: sp.home_og_image || undefined,
-    path: "/",
-  });
+  return (await seoFor("/")).metadata;
 }
 
 export default async function Home() {
-  const [content, services, projects, posts] = await Promise.all([getContent(), getServices(), getProjects(), getPosts()]);
+  const [content, services, projects, posts, seo] = await Promise.all([getContent(), getServices(), getProjects(), getPosts(), seoFor("/")]);
   return (
     <>
-      <JsonLd data={faqLd(content.faq?.items)} />
+      <JsonLd data={seo.schema([faqLd(content.faq?.items)])} />
       <Hero hero={content.hero} />
       <Ribbons items={content.marquee.items} />
       <Showcase showcase={content.showcase} />

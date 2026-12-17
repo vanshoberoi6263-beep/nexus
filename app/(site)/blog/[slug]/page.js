@@ -8,8 +8,10 @@ import { CTA } from "@/components/site/Closing";
 import JsonLd from "@/components/JsonLd";
 import Icon from "@/components/Icon";
 import { getContent, getPosts, getPost } from "@/lib/data";
-import { buildMetadata, itemMeta, breadcrumbLd, articleLd, customLd, siteUrl } from "@/lib/seo";
-import { withHeadingIds } from "@/lib/sanitize";
+import { breadcrumbLd, articleLd, customLd, siteUrl } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
+import { postPage } from "@/lib/seo-engine";
+import { withHeadingIds, applyAlts } from "@/lib/sanitize";
 
 export const revalidate = 60;
 
@@ -20,25 +22,21 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const [content, p] = await Promise.all([getContent(), getPost(slug)]);
+  const p = await getPost(slug);
   if (!p) return { title: "Article not found", robots: { index: false } };
-  const m = itemMeta(p, { title: p.title, description: p.excerpt, image: p.cover_url });
-  return buildMetadata(content, {
-    ...m,
-    path: `/blog/${p.slug}`,
-    type: "article",
-    publishedTime: p.published_at,
-    modifiedTime: p.updated_at,
-    authors: [p.author],
-    keywords: [...m.keywords, ...(p.tags || [])],
-  });
+  const { metadata } = await seoFor(`/blog/${p.slug}`, postPage(p));
+  if (metadata.openGraph.type === "article") {
+    Object.assign(metadata.openGraph, { publishedTime: p.published_at, modifiedTime: p.updated_at, authors: [p.author], tags: p.tags || [] });
+  }
+  return { ...metadata, keywords: p.tags?.length ? p.tags : undefined };
 }
 
 export default async function PostPage({ params }) {
   const { slug } = await params;
   const [content, posts, p] = await Promise.all([getContent(), getPosts(), getPost(slug)]);
   if (!p) notFound();
-  const { html, toc } = withHeadingIds(p.content_html);
+  const seo = await seoFor(`/blog/${p.slug}`, postPage(p));
+  const { html, toc } = withHeadingIds(applyAlts(p.content_html, seo.eff.image_alts));
   const url = `${siteUrl(content.seo)}/blog/${p.slug}`;
   const related = [
     ...posts.filter((x) => x.slug !== p.slug && x.category === p.category),
@@ -51,11 +49,11 @@ export default async function PostPage({ params }) {
   return (
     <>
       <JsonLd
-        data={[
+        data={seo.schema([
           breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Blog", path: "/blog" }, { name: p.title, path: `/blog/${p.slug}` }]),
           articleLd(content, p),
           customLd(p.seo?.schema_json),
-        ]}
+        ])}
       />
       <PageHero
         crumbs={[{ name: "Blog", path: "/blog" }, { name: p.category, path: "/blog" }]}
@@ -70,7 +68,7 @@ export default async function PostPage({ params }) {
       </PageHero>
 
       <div className="container">
-        <ParallaxCover src={p.cover_url} alt={p.title} />
+        <ParallaxCover src={p.cover_url} alt={seo.eff.image_alts[p.cover_url] || p.title} />
       </div>
 
       <section className="section article">

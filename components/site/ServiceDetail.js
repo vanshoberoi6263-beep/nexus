@@ -27,7 +27,7 @@ export default function ServiceDetail({ service, others = [], contact }) {
   return (
     <>
       <div className="container">
-        <ParallaxCover src={service.cover_url || service.image_url} alt={service.title} />
+        <ParallaxCover src={service.cover_url || service.image_url} alt={service.cover_alt || service.title} />
       </div>
 
       <section className="section svc-detail">

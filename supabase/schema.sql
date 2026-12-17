@@ -1,5 +1,5 @@
 -- =====================================================================
--- Camellia Nexus — Supabase schema (v3: blog, service pages, SEO, analytics)
+-- Camellia Nexus — Supabase schema (v4: blog, service pages, advanced SEO, analytics)
 -- Safe to run more than once: Supabase → SQL Editor → New query → Run.
 -- If you ran an older version, just run this whole file again — it upgrades.
 -- =====================================================================
@@ -118,12 +118,106 @@ create index if not exists page_views_created_idx on public.page_views (created_
 create index if not exists page_views_session_idx on public.page_views (session_id);
 
 -- ---------------------------------------------------------------------
+-- 7) Advanced SEO (v4)
+-- ---------------------------------------------------------------------
+-- Per-URL SEO overrides (meta, robots, Open Graph, schema, image alt text, sitemap)
+create table if not exists public.seo_pages (
+  path        text primary key check (path like '/%'),
+  data        jsonb not null default '{}'::jsonb,
+  updated_at  timestamptz not null default now()
+);
+
+-- Redirects (handled before the page loads)
+create table if not exists public.redirects (
+  id          uuid primary key default gen_random_uuid(),
+  source      text not null check (source like '/%'),
+  destination text not null,
+  code        int  not null default 301 check (code in (301, 302, 307, 308)),
+  enabled     boolean not null default true,
+  note        text,
+  hits        int  not null default 0,
+  last_hit    timestamptz,
+  created_at  timestamptz not null default now()
+);
+create unique index if not exists redirects_source_key on public.redirects (source);
+
+-- Keyword tracker
+create table if not exists public.seo_keywords (
+  id          uuid primary key default gen_random_uuid(),
+  keyword     text not null,
+  target_path text not null default '/',
+  position    int,
+  notes       text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+-- 404 monitor (broken links people actually hit)
+create table if not exists public.seo_404 (
+  path        text primary key,
+  hits        int not null default 1,
+  referrer    text,
+  first_seen  timestamptz not null default now(),
+  last_seen   timestamptz not null default now()
+);
+
+-- Leads pipeline on contact messages
+alter table public.messages add column if not exists status text not null default 'new';
+alter table public.messages add column if not exists notes  text;
+
+-- Counters (run by the server only)
+create or replace function public.log_404(p_path text, p_referrer text)
+returns void language sql security definer set search_path = public as $$
+  insert into public.seo_404 (path, referrer) values (left(p_path, 300), left(p_referrer, 300))
+  on conflict (path) do update
+    set hits = seo_404.hits + 1, last_seen = now(), referrer = coalesce(excluded.referrer, seo_404.referrer);
+$$;
+create or replace function public.redirect_hit(p_id uuid)
+returns void language sql security definer set search_path = public as $$
+  update public.redirects set hits = hits + 1, last_hit = now() where id = p_id;
+$$;
+revoke all on function public.log_404(text, text) from public, anon, authenticated;
+revoke all on function public.redirect_hit(uuid) from public, anon, authenticated;
+grant execute on function public.log_404(text, text) to service_role;
+grant execute on function public.redirect_hit(uuid) to service_role;
+
+-- ---------------------------------------------------------------------
 -- Give every existing service a URL slug (only fills empty ones)
 -- ---------------------------------------------------------------------
 update public.services
 set slug = trim(both '-' from lower(regexp_replace(title, '[^a-zA-Z0-9]+', '-', 'g')))
 where slug is null or slug = '';
 create unique index if not exists services_slug_key on public.services (slug);
+
+-- ---------------------------------------------------------------------
+-- Table permissions (GRANTs)
+-- Newer Supabase projects don't grant API access to new tables
+-- automatically — without these you get "permission denied for table".
+-- Visitors can only READ public content; the server (service_role) can write.
+-- ---------------------------------------------------------------------
+-- Schema access for the API roles
+grant usage on schema public to anon, authenticated, service_role;
+
+-- Public content: read-only for visitors
+grant select on table public.site_content, public.services, public.projects, public.posts
+  to anon, authenticated;
+
+-- Server (API routes): full access to every app table
+grant select, insert, update, delete on table
+  public.site_content, public.services, public.projects, public.posts,
+  public.messages, public.page_views
+  to service_role;
+
+-- Private tables: make sure the public roles have NO access
+revoke all on table public.messages, public.page_views from anon, authenticated;
+
+-- Advanced SEO tables: page overrides & active redirects are public metadata;
+-- keywords and the 404 log are private.
+grant select on table public.seo_pages, public.redirects to anon, authenticated;
+grant select, insert, update, delete on table
+  public.seo_pages, public.redirects, public.seo_keywords, public.seo_404
+  to service_role;
+revoke all on table public.seo_keywords, public.seo_404 from anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- Row Level Security
@@ -146,7 +240,15 @@ create policy "public read content"  on public.site_content for select using (tr
 create policy "public read services" on public.services     for select using (is_active);
 create policy "public read projects" on public.projects     for select using (is_active);
 create policy "public read posts"    on public.posts        for select using (status = 'published' and published_at <= now());
--- messages & page_views: no public policies → only the service role can read/write.
+alter table public.seo_pages    enable row level security;
+alter table public.redirects    enable row level security;
+alter table public.seo_keywords enable row level security;
+alter table public.seo_404      enable row level security;
+drop policy if exists "public read seo pages" on public.seo_pages;
+drop policy if exists "public read redirects" on public.redirects;
+create policy "public read seo pages" on public.seo_pages for select using (true);
+create policy "public read redirects" on public.redirects for select using (enabled);
+-- messages, page_views, seo_keywords, seo_404: no public policies → only the service role can read/write.
 
 -- ---------------------------------------------------------------------
 -- Storage bucket for images
@@ -174,7 +276,7 @@ insert into public.site_content (key, data) values
   "site_url": "",
   "title_template": "%s | Camellia Nexus",
   "default_title": "Camellia Nexus — Websites, SEO & Software",
-  "default_description": "Camellia Nexus is an IT services and consulting company. We build fast business websites, run next-gen SEO and develop custom software that makes you the first choice on search.",
+  "default_description": "IT services & consulting: fast business websites, next-gen SEO and custom software that make your business the first choice on search.",
   "keywords": ["IT services", "website development", "SEO services", "custom software", "digital agency India"],
   "og_image": "",
   "twitter_handle": "",

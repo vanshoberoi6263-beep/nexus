@@ -96,6 +96,24 @@ Every page automatically gets:
 
 You also get a dynamic `/sitemap.xml` and `/robots.txt`. Each post and service can override its meta title, description, share image, keywords and canonical URL, can be set to noindex, and can add **custom JSON-LD**. A live Google-result preview, a social-card preview and an SEO score checklist guide you as you type.
 
+### Advanced SEO tools (v4)
+
+Open **Admin → SEO** in the sidebar:
+
+| Tool | What it does |
+|---|---|
+| **Pages SEO** | Every URL on the site (pages, services, posts, plus any custom URL you add) with its Google preview, title/description length and a health score. Tabs: All · Edited · Needs work · Noindex. |
+| **Edit page SEO** | Per-page tabs: *Meta & robots* (title, description, focus keyword, canonical, index/follow, noarchive, nosnippet, image preview, snippet length), *Open Graph* (share title, description, image, X/Twitter card), *Schema* (auto schema preview, turn it off, add custom JSON-LD with templates for FAQ, HowTo, LocalBusiness, Product, Event, Video and Review, plus links to Google's Rich Results test), *Image alt text* (fix alt text for every image on the page without editing the post) and *Sitemap* (include, priority, change frequency). **Save & next** moves through pages quickly; **Ctrl S** saves. Empty fields use the default from code, which is shown under each box. |
+| **SEO Audit** | Site score, errors, warnings, missing alt text, duplicate titles/descriptions, plus site-wide issues with a **Fix** button. |
+| **Keywords** | Track target searches: on-page checks (title, description, URL, H1, subheadings, first paragraph, density), warnings when two pages compete for one keyword, and your Google position from Search Console. |
+| **Redirects** | 301/302/307/308 redirects, including whole folders (`/news/*` → `/blog/*`), hit counts, an on/off switch and bulk import. Changing a post or service URL adds a 301 automatically. The **404 monitor** lists broken URLs visitors hit, so you can redirect them in one click. Redirects go live within about 60 seconds. |
+| **Tracking & Sitemap** | Paste IDs (not code) for Google Analytics 4, Tag Manager, Meta Pixel, Microsoft Clarity and Hotjar. Also sitemap on/off per type, excluded paths and extra robots.txt rules. |
+| **SEO settings** | Site URL, title template, verification codes, default share image, main page titles and business schema. |
+
+**Leads** (formerly Messages) now has a sales pipeline: New → Contacted → Qualified → Proposal sent → Won / Lost, with private notes on each lead and a CSV export that includes both.
+
+> **Upgrading from an earlier version?** Run `supabase/schema.sql` again in the SQL editor. It is safe to re-run, keeps your data and adds the new tables (`seo_pages`, `redirects`, `seo_keywords`, `seo_404`).
+
 ### Analytics & privacy
 
 Tracking is first-party and runs on your own Supabase:
@@ -106,6 +124,24 @@ Tracking is first-party and runs on your own Supabase:
 You can delete data older than 12 months from Admin → Analytics.
 
 ---
+
+## Troubleshooting
+
+### `permission denied for table services` (error 42501)
+
+Supabase projects created after mid-2026 no longer give the website automatic access to new tables. **Fix:** open **SQL Editor**, paste `supabase/fix-permissions.sql` and click **Run**. It's safe to re-run. Then restart `npm run dev` or redeploy.
+
+This gives:
+- **Visitors:** read-only access to public content. Row Level Security still hides drafts and hidden services.
+- **Server:** full access, for admin saves, contact messages and analytics.
+- **Messages and analytics:** never readable by the public.
+
+`schema.sql` now includes these permissions too, so new installs don't hit this problem.
+
+Do **not** "fix" it by granting everything to `anon` or by switching off Row Level Security. That would expose your messages and let anyone edit your site.
+
+### Admin says "This account is not an admin"
+Add the email to `ADMIN_EMAILS`, then restart or redeploy.
 
 ## API routes
 

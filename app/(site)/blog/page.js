@@ -3,23 +3,17 @@ import BlogList from "@/components/blog/BlogList";
 import { CTA } from "@/components/site/Closing";
 import JsonLd from "@/components/JsonLd";
 import { getContent, getPosts } from "@/lib/data";
-import { buildMetadata, breadcrumbLd, siteUrl } from "@/lib/seo";
+import { breadcrumbLd, siteUrl } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
 
 export const revalidate = 60;
 
 export async function generateMetadata() {
-  const content = await getContent();
-  const sp = content.seo_pages || {};
-  return buildMetadata(content, {
-    title: sp.blog_title || "Blog",
-    description: sp.blog_description,
-    image: sp.blog_og_image || undefined,
-    path: "/blog",
-  });
+  return (await seoFor("/blog")).metadata;
 }
 
 export default async function BlogPage() {
-  const [content, posts] = await Promise.all([getContent(), getPosts()]);
+  const [content, posts, seo] = await Promise.all([getContent(), getPosts(), seoFor("/blog")]);
   const base = siteUrl(content.seo);
   const blogLd = {
     "@context": "https://schema.org",
@@ -30,7 +24,7 @@ export default async function BlogPage() {
   };
   return (
     <>
-      <JsonLd data={[breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Blog", path: "/blog" }]), blogLd]} />
+      <JsonLd data={seo.schema([breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Blog", path: "/blog" }]), blogLd])} />
       <PageHero
         crumbs={[{ name: "Blog", path: "/blog" }]}
         eyebrow="Insights & ideas"

@@ -9,14 +9,14 @@ import Magnetic from "../motion/Magnetic";
 export default function Footer({ site, contact, seo, services = [] }) {
   const ref = useRef(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end end"] });
-  const y = useTransform(scrollYProgress, [0, 1], [-80, 0]);
+  const y = useTransform(scrollYProgress, [0, 1], [40, 0]);
   const letters = String(site.company_name || "").split("");
   const socials = [...new Set([...(seo?.social_links || []), contact.linkedin].filter(Boolean))];
   const wa = String(contact.whatsapp || "").replace(/\D/g, "");
 
   return (
     <footer className="footer" ref={ref}>
-      <motion.div className="container" style={{ y }}>
+      <div className="container">
         <div className="footer-cta">
           <div>
             <span className="label">Have a project in mind?</span>
@@ -60,6 +60,7 @@ export default function Footer({ site, contact, seo, services = [] }) {
           </div>
         </div>
 
+        <motion.div style={{ y }}>
         <motion.div className="wordmark" initial="hide" whileInView="show" viewport={{ once: true, amount: 0.4 }} transition={{ staggerChildren: 0.04 }} aria-hidden="true">
           {letters.map((l, i) => (
             <motion.span key={i} variants={{ hide: { y: "100%" }, show: { y: "0%" } }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}>
@@ -67,15 +68,16 @@ export default function Footer({ site, contact, seo, services = [] }) {
             </motion.span>
           ))}
         </motion.div>
+        </motion.div>
 
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} {site.company_name}. All rights reserved.</span>
+          <span className="footer-copy">© {new Date().getFullYear()} {site.company_name}. All rights reserved.</span>
           <span className="footer-bottom-links">
             <a href="/sitemap.xml">Sitemap</a>
             <span>{site.tagline}</span>
           </span>
         </div>
-      </motion.div>
+      </div>
     </footer>
   );
 }

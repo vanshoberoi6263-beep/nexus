@@ -1,134 +1,124 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, FileCode2, Bot, Gauge, SearchCheck, Pencil, Map } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Plus, Search, ChevronRight, Globe, X } from "lucide-react";
 import { adminFetch } from "@/components/admin/api";
 import { PageHead } from "@/components/admin/AdminShell";
-import SectionEditor from "@/components/admin/SectionEditor";
-import { seoChecks, ScoreRing, SerpPreview } from "@/components/admin/SeoPanel";
-import { useSiteUrl } from "@/components/admin/hooks";
+import { ScoreRing } from "@/components/admin/SeoPanel";
 
 const TABS = [
-  { k: "audit", label: "SEO audit" },
-  { k: "seo", label: "Global SEO" },
-  { k: "seo_pages", label: "Page SEO" },
-  { k: "seo_org", label: "Business schema" },
-  { k: "tools", label: "Tools" },
+  { k: "all", label: "All", count: "all" },
+  { k: "edited", label: "Edited", count: "edited" },
+  { k: "needs", label: "Needs work", count: "needsWork" },
+  { k: "noindex", label: "Noindex", count: "noindex" },
 ];
+const cls = (n, lo, hi) => (n === 0 ? "bad" : n > hi ? "bad" : n < lo ? "warn" : "ok");
 
-function Audit({ siteUrl }) {
-  const [rows, setRows] = useState(null);
-  const [home, setHome] = useState(null);
+export default function PagesSeo() {
+  const router = useRouter();
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState("");
+  const [tab, setTab] = useState("all");
+  const [q, setQ] = useState("");
+  const [section, setSection] = useState("all");
+  const [add, setAdd] = useState({ open: false, path: "", label: "", err: "", busy: false });
+
   useEffect(() => {
-    Promise.all([adminFetch("/api/admin/services"), adminFetch("/api/admin/posts"), adminFetch("/api/admin/content/seo")])
-      .then(async ([s, p, seo]) => {
-        setHome(seo.data);
-        // posts list has no content → fetch each post fully (small sites only)
-        const full = await Promise.all(p.items.slice(0, 40).map((x) => adminFetch(`/api/admin/posts/${x.id}`).then((r) => r.item).catch(() => x)));
-        const list = [
-          ...s.items.map((x) => ({ type: "Service", href: `/admin/services/${x.id}`, url: `/services/${x.slug}`, title: x.title, ...seoChecks({ title: x.title, slug: x.slug, description: x.description, content: x.content_html, cover: x.cover_url, seo: x.seo || {} }) })),
-          ...full.map((x) => ({ type: "Post", href: `/admin/blog/${x.id}`, url: `/blog/${x.slug}`, title: x.title, draft: x.status !== "published", ...seoChecks({ title: x.title, slug: x.slug, description: x.excerpt, content: x.content_html, cover: x.cover_url, seo: x.seo || {} }) })),
-        ].sort((a, b) => a.score - b.score);
-        setRows(list);
-      })
-      .catch(() => setRows([]));
+    try { const s = JSON.parse(sessionStorage.getItem("cn_seo_filters") || "{}"); if (s.tab) setTab(s.tab); if (s.section) setSection(s.section); if (s.q) setQ(s.q); } catch {}
+    adminFetch("/api/admin/seo/pages").then(setData).catch((e) => setErr(e.message));
   }, []);
+  useEffect(() => { try { sessionStorage.setItem("cn_seo_filters", JSON.stringify({ tab, section, q })); } catch {} }, [tab, section, q]);
 
-  const avg = rows?.length ? Math.round(rows.reduce((a, b) => a + b.score, 0) / rows.length) : 0;
-  const siteIssues = home ? [
-    !home.site_url && "Set your website URL (Global SEO) so canonical links and the sitemap use your real domain.",
-    !home.google_verification && "Verify your site in Google Search Console and paste the code in Global SEO.",
-    !home.og_image && "Add a default social share image (1200×630) in Global SEO.",
-    String(home.allow_indexing) === "false" && "Search engines are blocked! Switch on “Allow search engines” in Global SEO.",
-    !(home.address_city) && "Add your business address in Business schema — it helps local search.",
-  ].filter(Boolean) : [];
+  const rows = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return (data?.rows || []).filter((r) =>
+      (tab === "all" || (tab === "edited" && r.edited) || (tab === "needs" && r.needsWork) || (tab === "noindex" && r.noindex)) &&
+      (section === "all" || r.section === section) &&
+      (!t || `${r.name} ${r.path} ${r.title} ${r.description}`.toLowerCase().includes(t))
+    );
+  }, [data, tab, q, section]);
 
-  return (
-    <div className="a-grid">
-      <div className="a-grid c3">
-        <div className="kpi hot"><div className="kpi-top"><span>Average SEO score</span></div><b>{rows ? avg : "…"}</b><small>{rows?.length || 0} pages checked</small></div>
-        <div className="kpi"><div className="kpi-top"><span>Pages needing work</span></div><b>{rows ? rows.filter((r) => r.score < 60).length : "…"}</b><small>score below 60</small></div>
-        <div className="kpi"><div className="kpi-top"><span>Site-wide issues</span></div><b>{home ? siteIssues.length : "…"}</b><small>settings to fix</small></div>
-      </div>
-      {siteIssues.length ? (
-        <div className="a-card">
-          <div className="a-card-h"><h2>Site-wide checklist</h2></div>
-          <div className="checks">{siteIssues.map((t, i) => <div key={i} className="check warn"><SearchCheck size={16} /> <span>{t}</span></div>)}</div>
-        </div>
-      ) : null}
-      <div className="a-card">
-        <div className="a-card-h"><h2>Home page in Google</h2></div>
-        {home ? <SerpPreview url={siteUrl || "https://yourwebsite.com"} title={home.default_title} description={home.default_description} /> : null}
-      </div>
-      <div className="a-card">
-        <div className="a-card-h"><h2>Pages & posts</h2><small>Lowest scores first — fix these for quick wins</small></div>
-        {!rows ? "Checking…" : (
-          <div className="a-table-wrap">
-            <table className="a-table">
-              <thead><tr><th>Score</th><th>Page</th><th>Top issue</th><th /></tr></thead>
-              <tbody>
-                {rows.map((r) => {
-                  const issue = r.checks.find((c) => c.status === "bad") || r.checks.find((c) => c.status === "warn");
-                  return (
-                    <tr key={r.href}>
-                      <td><ScoreRing score={r.score} size={42} /></td>
-                      <td className="a-title-cell"><b>{r.title}</b><small>{r.type} · {r.url}{r.draft ? " · draft" : ""}</small></td>
-                      <td style={{ color: "var(--muted)", fontSize: 13 }}>{issue ? issue.label : "All good ✓"}</td>
-                      <td style={{ textAlign: "right" }}><Link className="a-btn a-btn-sm" href={r.href}><Pencil size={14} /> Fix</Link></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
+  async function addPage(e) {
+    e.preventDefault();
+    setAdd((a) => ({ ...a, busy: true, err: "" }));
+    try {
+      const r = await adminFetch("/api/admin/seo/pages", { method: "POST", body: { path: add.path, label: add.label } });
+      router.push(`/admin/seo/edit?path=${encodeURIComponent(r.path)}`);
+    } catch (ex) {
+      setAdd((a) => ({ ...a, busy: false, err: ex.message }));
+    }
+  }
 
-function Tools({ siteUrl }) {
-  const u = siteUrl || "";
-  const enc = encodeURIComponent(u);
-  const tools = [
-    { Icon: Map, t: "Sitemap", d: "Auto-generated list of every page, service and post. Submit it in Google Search Console.", href: "/sitemap.xml" },
-    { Icon: Bot, t: "robots.txt", d: "Tells search engines what to crawl. Follows your “Allow indexing” switch.", href: "/robots.txt" },
-    { Icon: FileCode2, t: "Rich Results Test", d: "Check the structured data (schema) Google sees on your pages.", href: `https://search.google.com/test/rich-results?url=${enc}` },
-    { Icon: Gauge, t: "PageSpeed Insights", d: "Measure Core Web Vitals and loading speed on mobile & desktop.", href: `https://pagespeed.web.dev/analysis?url=${enc}` },
-    { Icon: SearchCheck, t: "Google Search Console", d: "See your rankings, clicks and indexing status.", href: "https://search.google.com/search-console" },
-  ];
-  return (
-    <div className="a-grid c2">
-      {tools.map(({ Icon: I, t, d, href }) => (
-        <a key={t} className="qa" href={href} target="_blank" rel="noopener noreferrer" style={{ alignItems: "flex-start" }}>
-          <span className="kpi-ic"><I size={18} /></span>
-          <span style={{ display: "grid", gap: 4 }}>
-            <span style={{ display: "flex", gap: 6, alignItems: "center" }}>{t} <ExternalLink size={13} /></span>
-            <small style={{ color: "var(--muted)", fontWeight: 500 }}>{d}</small>
-          </span>
-        </a>
-      ))}
-      <div className="a-note" style={{ gridColumn: "1 / -1" }}>
-        Every page automatically gets: meta title & description, canonical URL, Open Graph & Twitter cards, and JSON-LD schema (Organization, WebSite, Service, BlogPosting, FAQPage, BreadcrumbList). Edit each service or post to fine-tune its own SEO.
-      </div>
-    </div>
-  );
-}
-
-export default function SeoPage() {
-  const [tab, setTab] = useState("audit");
-  const siteUrl = useSiteUrl();
   return (
     <>
-      <PageHead title="SEO" subtitle="Meta tags, schema, sitemap and an audit of every page." />
-      <div className="a-tabs">
-        {TABS.map((t) => <button key={t.k} className={`a-tab ${tab === t.k ? "on" : ""}`} onClick={() => setTab(t.k)}>{t.label}</button>)}
+      <PageHead title="Pages SEO" subtitle="Meta tags, robots, Open Graph, schema and image alt text for every page.">
+        <button className="a-btn a-btn-lg" onClick={() => setAdd({ open: true, path: "", label: "", err: "", busy: false })}><Plus size={17} /> Add page</button>
+      </PageHead>
+      {err ? <div className="a-card a-err" style={{ marginBottom: 16 }}>{err}</div> : null}
+
+      <div className="a-card seo-list">
+        <div className="seo-filters">
+          <div className="seg">
+            {TABS.map((t) => (
+              <button key={t.k} className={`seg-b ${tab === t.k ? "on" : ""}`} onClick={() => setTab(t.k)}>
+                {t.label} <span className="seg-n">{data ? data.counts[t.count] : "–"}</span>
+              </button>
+            ))}
+          </div>
+          <label className="a-search grow"><Search size={17} /><input placeholder="Search page, URL, title…" value={q} onChange={(e) => setQ(e.target.value)} />{q ? <button className="a-x" onClick={() => setQ("")} aria-label="Clear"><X size={15} /></button> : null}</label>
+          <select className="a-input sel" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Section">
+            <option value="all">All sections</option>
+            <option value="Pages">Main pages</option>
+            <option value="Services">Services</option>
+            <option value="Blog">Blog</option>
+            <option value="Custom">Custom pages</option>
+          </select>
+        </div>
+
+        {!data ? <div className="a-empty">Loading pages…</div> : !rows.length ? (
+          <div className="a-empty"><Globe size={30} />No pages match these filters.</div>
+        ) : rows.map((r) => (
+          <Link key={r.path} href={`/admin/seo/edit?path=${encodeURIComponent(r.path)}`} className="seo-row">
+            <div className="seo-row-main">
+              <div className="seo-row-h">
+                <b>{r.name}</b>
+                {r.edited ? <span className="tag-b blue">Edited</span> : null}
+                {r.noindex ? <span className="tag-b grey">Noindex</span> : null}
+                {r.status !== "published" ? <span className="tag-b amber">{r.status === "hidden" ? "Hidden" : r.status === "scheduled" ? "Scheduled" : "Draft"}</span> : null}
+                {r.needsWork && r.topIssue ? <span className="tag-b red" title={r.topIssue}>{r.topIssue}</span> : null}
+              </div>
+              <div className="seo-row-path">{r.path}</div>
+              <div className="seo-row-t">{r.title}</div>
+              <div className="seo-row-d">{r.description || <i>No meta description</i>}</div>
+            </div>
+            <div className="seo-row-side">
+              <ScoreRing score={r.score} size={44} />
+              <div className="seo-row-n">
+                <span className={`a-count ${cls(r.titleLen, 30, 60)}`}>Title {r.titleLen}/60</span>
+                <span className={`a-count ${cls(r.descLen, 70, 160)}`}>Desc {r.descLen}/160</span>
+              </div>
+              <ChevronRight size={20} className="seo-row-go" />
+            </div>
+          </Link>
+        ))}
       </div>
-      {tab === "audit" ? <Audit siteUrl={siteUrl} /> : null}
-      {tab === "tools" ? <Tools siteUrl={siteUrl} /> : null}
-      {tab === "seo" ? <SectionEditor key="seo" sectionKey="seo" intro="These defaults apply to every page unless a page, service or post sets its own." /> : null}
-      {tab === "seo_pages" ? <SectionEditor key="seo_pages" sectionKey="seo_pages" intro="Titles and descriptions for your main pages. Leave empty to use the defaults." /> : null}
-      {tab === "seo_org" ? <SectionEditor key="seo_org" sectionKey="seo_org" intro="Used for Google's Organization schema and local search. Fill in what applies." /> : null}
+
+      {add.open ? (
+        <div className="a-modal-bg" onClick={() => setAdd((a) => ({ ...a, open: false }))}>
+          <form className="a-modal" onClick={(e) => e.stopPropagation()} onSubmit={addPage}>
+            <h3>Add a page</h3>
+            <p style={{ color: "var(--muted)" }}>Manage SEO for any URL on your site that isn&apos;t listed automatically (e.g. a landing page).</p>
+            <div><label className="a-label">Page path</label><input className="a-input" autoFocus placeholder="/landing/free-audit" value={add.path} onChange={(e) => setAdd({ ...add, path: e.target.value })} /></div>
+            <div><label className="a-label">Name (optional)</label><input className="a-input" placeholder="Free audit landing page" value={add.label} onChange={(e) => setAdd({ ...add, label: e.target.value })} /></div>
+            {add.err ? <div className="a-err">{add.err}</div> : null}
+            <div className="a-row" style={{ justifyContent: "flex-end" }}>
+              <button type="button" className="a-btn" onClick={() => setAdd((a) => ({ ...a, open: false }))}>Cancel</button>
+              <button className="a-btn a-btn-red" disabled={add.busy || !add.path.trim()}>{add.busy ? "Adding…" : "Add & edit"}</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </>
   );
 }

@@ -6,23 +6,17 @@ import { CTA } from "@/components/site/Closing";
 import Ribbons from "@/components/site/Ribbons";
 import JsonLd from "@/components/JsonLd";
 import { getContent, getServices } from "@/lib/data";
-import { buildMetadata, breadcrumbLd, siteUrl } from "@/lib/seo";
+import { breadcrumbLd, siteUrl } from "@/lib/seo";
+import { seoFor } from "@/lib/seo-server";
 
 export const revalidate = 60;
 
 export async function generateMetadata() {
-  const content = await getContent();
-  const sp = content.seo_pages || {};
-  return buildMetadata(content, {
-    title: sp.services_title || "Services",
-    description: sp.services_description,
-    image: sp.services_og_image || undefined,
-    path: "/services",
-  });
+  return (await seoFor("/services")).metadata;
 }
 
 export default async function ServicesPage() {
-  const [content, services] = await Promise.all([getContent(), getServices()]);
+  const [content, services, seo] = await Promise.all([getContent(), getServices(), seoFor("/services")]);
   const base = siteUrl(content.seo);
   const itemList = {
     "@context": "https://schema.org",
@@ -32,7 +26,7 @@ export default async function ServicesPage() {
 
   return (
     <>
-      <JsonLd data={[breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Services", path: "/services" }]), itemList]} />
+      <JsonLd data={seo.schema([breadcrumbLd(content, [{ name: "Home", path: "/" }, { name: "Services", path: "/services" }]), itemList])} />
       <PageHero
         crumbs={[{ name: "Services", path: "/services" }]}
         eyebrow="What we do"
